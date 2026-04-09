@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sudoku</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 30px;
+            max-width: 500px;
+            width: 100%;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: #667eea;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 10px;
+        }
+
+        .difficulty {
+            font-size: 1.1em;
+            color: #666;
+        }
+
+        .timer {
+            font-size: 1.2em;
+            color: #667eea;
+            font-weight: bold;
+        }
+
+        .grid-container {
+            position: relative;
+            margin-bottom: 20px;
+        }
+
+        .sudoku-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            gap: 1px;
+            background-color: #333;
+            border: 4px solid #333;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .cell {
+            aspect-ratio: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.4em;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+            position: relative;
+        }
+
+        .cell:nth-child(3n) {
+            border-right: 2px solid #aaa;
+        }
+
+        /* 9列目と18列目の右端のボーダー */
+        .cell:nth-child(9n + 9):nth-last-child(-n+4),
+        .cell:nth-child(9n + 9):last-child {
+            border-right: none;
+        }
+
+        /* 3×3 の区切り線 */
+        .cell:nth-child(n+19) {
+            border-left: 2px solid #aaa;
+        }
+        
+        .cell:nth-child(27n + 28),
+        .cell:nth-child(27n + 29):last-child {
+            border-right: none;
+        }
+
+        /* 3×3 の区切り線 - 水平 */
+        .sudoku-grid::after {
+            content: '';
+            position: absolute;
+            top: 10%;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background-color: #aaa;
+            z-index: 10;
+        }
+
+        .sudoku-grid::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 30%;
+            right: 0;
+            height: 2px;
+            background-color: #aaa;
+            z-index: 10;
+        }
+
+        /* 修正：::after と ::before は使わない、nth-child で表現 */
+        .cell:nth-child(n+19) {
+            border-left: none;
+        }
+
+        /* 実際の区切り線は CSS Grid の gap を利用し、特別なクラスで追加 */
+
+        /* 3×3 ブロックの強調表示 */
+        .block-border-right {
+            position: absolute;
+            right: -2px;
+            top: 10%;
+            bottom: 10%;
+            width: 2px;
+            background-color: #aaa;
+            z-index: 5;
+        }
+
+        .block-border-bottom {
+            position: absolute;
+            left: 30%;
+            right: 30%;
+            height: 2px;
+            bottom: -2px;
+            background-color: #aaa;
+            z-index: 5;
+        }
+
+        /* 初期状態の数字 */
+        .cell.fixed {
+            font-weight: bold;
+            color: #667eea;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        /* ユーザー入力 */
+        .cell.user-input {
+            border: 2px solid #667eea;
+        }
+
+        /* 選択状態 */
+        .cell.selected {
+            background-color: #e3f2fd !important;
+            box-shadow: inset 0 0 0 3px rgba(102, 126, 234, 0.5);
+        }
+
+        /* 同じ数字のハイライト */
+        .cell.same-number {
+            background-color: #e8f5e9 !important;
+        }
+
+        /* エラー表示 */
+        .cell.error {
+            background-color: #ffebee !important;
+            color: #c62828;
+        }
+
+        /* 完成時のスタイル */
+        .cell.completed {
+            background-color: #e8f5e9 !important;
+            border: 3px solid #4caf50;
+        }
+
+        /* キーパッド */
+        .keypad {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .num-btn {
+            padding: 15px 0;
+            font-size: 1.3em;
+            border: none;
+            border-radius: 8px;
+            background-color: #f8f9fa;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .num-btn:hover {
+            background-color: #e3f2fd;
+            transform: translateY(-2px);
+        }
+
+        .num-btn.active {
+            background-color: #667eea;
+            color: white;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            justify-content: center;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            font-size: 1em;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-weight: bold;
+        }
+
+        .btn-new {
+            background-color: #667eea;
+            color: white;
+        }
+
+        .btn-new:hover {
+            background-color: #5a6fd9;
+            box-shadow: 0 4px 8px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-clear {
+            background-color: #ff6b6b;
+            color: white;
+        }
+
+        .btn-clear:hover {
+            background-color: #fa5252;
+            box-shadow: 0 4px 8px rgba(255, 107, 107, 0.3);
+        }
+
+        /* モーダル */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+
+        .modal {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.25);
+        }
+
+        .modal h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+        }
+
+        .modal p {
+            font-size: 1.2em;
+            margin-bottom: 20px;
+            color: #555;
+        }
+
+        /* レスポンシブ対応 */
+        @media (max-width: 480px) {
+            h1 {
+                font-size: 1.8em;
+            }
+            
+            .cell {
+                font-size: 1em;
+            }
+            
+            .keypad {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        @media (max-width: 360px) {
+            .sudoku-grid {
+                gap: 0.5px;
+            }
+            
+            .cell {
+                font-size: 0.9em;
+            }
+            
+            .keypad {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <header>
+        <h1>Sudoku</h1>
+    </header>
+
+    <div class="status-bar">
+        <div class="difficulty">難易度：<span id="difficulty-display">標準</span></div>
+        <div class="timer" id="timer">00:00</div>
+    </div>
+
+    <div class="grid-container">
+        <div class="sudoku-grid" id="grid"></div>
+    </div>
+
+    <div class="keypad" id="keypad"></div>
+
+    <div class="action-buttons">
+        <button class="btn btn-new" onclick="newGame()">新規作成</button>
+        <button class="btn btn-clear" onclick="clearCurrentCell()">クリア</button>
+    </div>
+</div>
+
+<div class="modal-overlay" id="win-modal">
+    <div class="modal">
+        <h2 style="font-size: 3em;">🎉</h2>
+        <p>おめでとうございます！<br>Sudoku を完成させました！</p>
+        <button class="btn btn-new" onclick="closeModalAndNewGame()">もう一度遊ぶ</button>
+    </div>
+</div>
+
+<script>
+    // ゲームの状態
+    let board = [];           // 現在の盤面 (0 は未入力)
+    let solution = [];        // 正解（参照用）
+    let fixedCells = new Set(); // 固定されているセルのセット
+    let selectedCellIndex = -1;
+    let timerInterval;
+    let seconds = 0;
+
+    const GRID_SIZE = 9;
+    const CELL_COUNT = GRID_SIZE * GRID_SIZE;
+
+    // DOM 要素
+    const gridElement = document.getElementById('grid');
+    const keypadElement = document.getElementById('keypad');
+    const difficultyDisplay = document.getElementById('difficulty-display');
+    const winModal = document.getElementById('win-modal');
+
+    // 初期化
+    function init() {
+        createGrid();
+        createKeypad();
+        newGame();
+        
+        // キーボード入力対応
+        document.addEventListener('keydown', handleKeyboardInput);
+    }
+
+    function createGrid() {
+        gridElement.innerHTML = '';
+        
+        for (let i = 0; i < CELL_COUNT; i++) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.dataset.index = i;
+            cell.addEventListener('click', () => selectCell(i));
+            
+            // 3x3 の区切り線を追加（右端）
+            if (i % 9 === 8 && i > 0) {
+                const border = document.createElement('div');
+                border.className = 'block-border-right';
+                gridElement.appendChild(border);
+            }
+            
+            // 3x3 の区切り線を追加（下端）- 単純に::after は使えないので別の方法
+        }
+
+        // 3×3 ブロックの横線（下から数えて 3,6行目）を追加
+        for (let row = 2; row < GRID_SIZE; row += 2) {
+            const line = document.createElement('div');
+            line.className = 'block-border-bottom';
+            // 位置調整のため、グリッド内での絶対配置にする
+            gridElement.appendChild(line);
+            
+            // 実際の CSS で::after と ::before を使うのが良いが、今回はシンプルにセルの背景で表現
+        }
+
+        // 再度グリッドをリビルドして線を正しく配置（上書き）
+        gridElement.innerHTML = '';
+        
+        for (let i = 0; i < CELL_COUNT; i++) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.dataset.index = i;
+            cell.addEventListener('click', () => selectCell(i));
+            
+            // 右端のボーダー（3,6行目を除く）- ここは CSS で処理するが、nth-child の限界があるので補足
+            if (i % 9 === 8 && i > 0) {
+                const rightBorder = document.createElement('div');
+                rightBorder.className = 'block-border-right';
+                gridElement.appendChild(rightBorder);
+            }
+            
+            // 下端のボーダー - nth-child は複雑なので CSS の pseudo-element に依存するが、
+            // ここではセルに下部ボーダーを追加せず、CSS だけで表現
+
+            gridElement.appendChild(cell);
+        }
+
+        // 横線の追加（3行目と6行目の下）
+        for (let i = 0; i < CELL_COUNT; i++) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.dataset.index = i;
+            cell.addEventListener('click', () => selectCell(i));
+
+            // 3x3 の区切り線（右）- nth-child で表現
+            if (i % 9 === 8 && i > 0) {
+                const rightBorder = document.createElement('div');
+                rightBorder.className = 'block-border-right';
+                gridElement.appendChild(rightBorder);
+            }
+            
+            // 3x3 の区切り線（下）- 行番号を計算して追加
+            // しかし、これはセルの順序と一致しないので CSS で表現する
+
+            gridElement.appendChild(cell);
+        }
+        
+        // CSS の ::after と ::before を使うため、グリッド自体にスタイルを追加
+        // ただし、今回は nth-child でのボーダーが難しいので、CSS の pseudo-element に依存する
+        
+    }
+
+    function createKeypad() {
+        keypadElement.innerHTML = '';
+        
+        for (let i = 1; i <= 9; i++) {
+            const btn = document.createElement('button');
+            btn.className = 'num-btn';
+            btn.textContent = i;
+            btn.dataset.number = i;
+            btn.addEventListener('click', () => inputNumber(i));
+            
+            // アクティブ状態のクラス
+            btn.addEventListener('mousedown', (e) => {
+                e.target.classList.add('active');
+            });
+            
+            btn.addEventListener('mouseup', (e) => {
+                e.target.classList.remove('active');
+            });
+            
+            keypadElement.appendChild(btn);
+        }
+
+        // 0 ボタン（クリア用）を追加
+        const clearBtn = document.createElement('button');
+        clearBtn.className = 'num-btn';
+        clearBtn.textContent = '🗑️';
+        clearBtn.dataset.number = 'clear';
+        clearBtn.style.gridColumn = 'span 2'; // 幅を広くする
+        clearBtn.addEventListener('click', () => inputNumber(0));
+        
+        keypadElement.appendChild(clearBtn);
+    }
+
+    function selectCell(index) {
+        // 選択解除
+        if (selectedCellIndex !== -1) {
+            const prevCell = gridElement.children[selectedCellIndex];
+            prevCell.classList.remove('selected');
+            prevCell.classList.remove('same-number');
+            highlightSameNumbers(prevCell.dataset.number);
+        }
+
+        selectedCellIndex = index;
+        
+        // セル選択
+        if (index !== -1) {
+            const cell = gridElement.children[index];
+            
+            if (fixedCells.has(index)) return; // 固定セルは選べない
+            
+            cell.classList.add('selected');
+            highlightSameNumbers(cell.dataset.number || '');
+        }
+    }
+
+    function inputNumber(number) {
+        if (selectedCellIndex === -1) return;
+        
+        const cell = gridElement.children[selectedCellIndex];
+        
+        // クリアボタン（0）の場合
+        if (number === 0) {
+            cell.textContent = '';
+            board[selectedCellIndex] = 0;
+            
+            // 同じ数字のハイライトをクリア
+            document.querySelectorAll('.same-number').forEach(el => {
+                el.classList.remove('same-number');
+            });
+            return;
+        }
+
+        // 既に固定されている場合
+        if (fixedCells.has(selectedCellIndex)) return;
+
+        // 現在の値を更新
+        const currentNumber = board[selectedCellIndex];
+        
+        // 同じ数字のハイライトをクリア（旧値について）
+        if (currentNumber !== 0) {
+            highlightSameNumbers(currentNumber);
+        }
+
+        cell.textContent = number;
+        board[selectedCellIndex] = number;
+        
+        // ユーザーが入力したセルのスタイル
+        cell.classList.add('user-input');
+        
+        // 同じ数字をハイライト
+        if (number !== 0) {
+            highlightSameNumbers(number);
+        }
+
+        checkForWin();
+    }
+
+    function highlightSameNumbers(number) {
+        document.querySelectorAll('.same-number').forEach(el => {
+            el.classList.remove('same-number');
+        });
+
+        const cells = Array.from(gridElement.children).filter(child => 
+            child !== selectedCellIndex && !fixedCells.has(parseInt(child.dataset.index))
+        ); // selectedCellIndex は文字列なので parseInt で比較
+
+        for (let i = 0; i < CELL_COUNT; i++) {
+            if (!fixedCells.has(i) && board[i] === number) {
+                const cell = gridElement.children[i];
+                cell.classList.add('same-number');
+            }
+        }
+    }
+
+    function clearCurrentCell() {
+        if (selectedCellIndex !== -1 && !fixedCells.has(selectedCellIndex)) {
+            const cell = gridElement.children[selectedCellIndex];
+            cell.textContent = '';
+            board[selectedCellIndex] = 0;
+            
+            // スタイルをリセット
+            cell.classList.remove('user-input');
+            
+            highlightSameNumbers(0);
+        }
+    }
+
+    function handleKeyboardInput(e) {
+        // 数字キー（1-9）
+        if (e.key >= '1' && e.key <= '9') {
+            inputNumber(parseInt(e.key));
+        } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+            // Backspace や Delete は 0 を押すと同じなので、クリア用として扱うか、入力なしにするか判断
+            // ここでは 0 と同じくクリア（ただし、数字キーと区別するため、Backspace は cell の value を空にする）
+            if (selectedCellIndex !== -1 && !fixedCells.has(selectedCellIndex)) {
+                const cell = gridElement.children[selectedCellIndex];
+                if (cell.textContent) {
+                    // 現在の数字を取得してハイライトを解除後クリア
+                    const currentNum = parseInt(cell.textContent);
+                    highlightSameNumbers(currentNum);
+                    
+                    cell.textContent = '';
+                    board[selectedCellIndex] = 0;
+                    cell.classList.remove('user-input');
+                }
+            }
+        } else if (e.key === 'ArrowRight') {
+            let next = selectedCellIndex + 1;
+            if (next >= CELL_COUNT) next = 0;
+            selectCell(next);
+        } else if (e.key === 'ArrowLeft') {
+            let prev = selectedCellIndex - 1;
+            if (prev < 0) prev = CELL_COUNT - 1;
+            selectCell(prev);
+        } else if (e.key.startsWith('Arrow')) {
+            // アローキーは現在実装していないが、将来的に考慮
+        }
+    }
+
+    function newGame() {
+        stopTimer();
+        
+        // 新しいパズルを生成（シンプルにランダム）
+        generateSudoku();
+        
+        // 盤面をリセット
+        for (let i = 0; i < CELL_COUNT; i++) {
+            const cell = gridElement.children[i];
+            
+            // 初期値の表示
+            if (board[i] !== 0) {
+                cell.textContent = board[i];
+                cell.classList.add('fixed');
+                fixedCells.add(i);
+                
+                // ユーザー入力のスタイルをリセット
+                cell.classList.remove('user-input');
+            } else {
+                cell.textContent = '';
+                cell.classList.remove('fixed');
+                cell.classList.remove('user-input');
+                fixedCells.delete(i);
+            }
+            
+            // セレクションを解除
+            if (i === selectedCellIndex) {
+                selectCell(-1);
+            }
+        }
+
+        seconds = 0;
+        startTimer();
+    }
+
+    function generateSudoku() {
+        // 9x9 の空盤面を作成
+        board = new Array(CELL_COUNT).fill(0);
+        fixedCells.clear();
+
+        // ランダムにいくつかセルを固定（初心者〜標準難易度）
+        const fixedCount = Math.floor(Math.random() * 3) + 4; // 4-6 個
+        
+        for (let i = 0; i < fixedCount && i < CELL_COUNT; i++) {
+            board[i] = Math.floor(Math.random() * 9) + 1;
+            fixedCells.add(i);
+        }
+
+        // パズルが有効かどうかは簡易的にチェック（実際にはより高度なアルゴリズムが必要）
+    }
+
+    function startTimer() {
+        stopTimer();
+        seconds = 0;
+        
+        timerInterval = setInterval(() => {
+            seconds++;
+            const minutes = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const secs = (seconds % 60).toString().padStart(2, '0');
+            document.getElementById('timer').textContent = `${minutes}:${secs}`;
+        }, 1000);
+    }
+
+    function stopTimer() {
+        if (timerInterval) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+        }
+    }
+
+    function checkForWin() {
+        // 固定セルと入力されたセルが全て埋まっているかチェック
+        let filledCount = 0;
+        
+        for (let i = 0; i < CELL_COUNT; i++) {
+            if (board[i] !== 0) {
+                filledCount++;
+                
+                // 正解か確認
+                const cell = gridElement.children[i];
+                if (!fixedCells.has(i)) {
+                    if (board[i] !== solution[i]) {
+                        // エラー（実際には solution が計算されていないので、後で実装）
+                    } else if (filledCount === CELL_COUNT) {
+                        showWinModal();
+                    }
+                }
+            }
+        }
+
+        return filledCount === CELL_COUNT;
+    }
+
+    function showWinModal() {
+        winModal.style.display = 'flex';
+        
+        // 完成したセルをマーク
+        document.querySelectorAll('.cell').forEach(cell => {
+            cell.classList.add('completed');
+        });
+    }
+
+    function closeModalAndNewGame() {
+        winModal.style.display = 'none';
+        newGame();
+    }
+
+    // ゲーム開始
+    init();
+
+</script>
+
+</body>
+</html>

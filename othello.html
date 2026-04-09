@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>オセロ</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #1a1a2e;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Courier New', monospace;
+            color: #fff;
+        }
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+        .info {
+            display: flex;
+            gap: 40px;
+            font-size: 20px;
+        }
+        .black-score { color: #fff; }
+        .white-score { color: #ccc; }
+        .turn-indicator {
+            font-size: 24px;
+            padding: 10px 20px;
+            border-radius: 8px;
+            background: #16213e;
+            border: 2px solid #4d9eff;
+        }
+        canvas {
+            border: 4px solid #4d9eff;
+            border-radius: 8px;
+            box-shadow: 0 0 30px rgba(77, 158, 255, 0.3);
+            cursor: pointer;
+        }
+        .message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 30px 50px;
+            border-radius: 15px;
+            text-align: center;
+            display: none;
+            z-index: 10;
+        }
+        .message h1 { color: #4d9eff; margin-bottom: 15px; font-size: 2rem; }
+        .message p { font-size: 1.2rem; margin: 10px 0; }
+        button {
+            background: #4d9eff;
+            border: none;
+            padding: 12px 30px;
+            font-size: 1.1rem;
+            color: white;
+            cursor: pointer;
+            border-radius: 5px;
+            font-weight: bold;
+            margin-top: 15px;
+        }
+        button:hover { background: #fff; color: #4d9eff; }
+        .start-screen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 30px 50px;
+            border-radius: 15px;
+            text-align: center;
+            z-index: 20;
+        }
+        .start-screen h1 { color: #4d9eff; margin-bottom: 20px; font-size: 2rem; }
+        .start-screen p { margin: 10px 0; }
+        .btn-group { display: flex; gap: 10px; justify-content: center; margin-top: 15px; }
+        .btn-group button { margin: 0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="turn-indicator" id="turnIndicator">あなたの番 (黒)</div>
+        <canvas id="gameCanvas" width="480" height="480"></canvas>
+        <div class="info">
+            <span class="black-score">黒: <span id="blackCount">2</span></span>
+            <span class="white-score">白: <span id="whiteCount">2</span></span>
+        </div>
+    </div>
+    <div id="startScreen" class="start-screen">
+        <h1>オセロ</h1>
+        <p>先手・後手を選択</p>
+        <div class="btn-group">
+            <button onclick="startGame(true)">先手 (黒)</button>
+            <button onclick="startGame(false)">後手 (白)</button>
+        </div>
+    </div>
+    <div id="gameOverScreen" class="message">
+        <h1>ゲーム終了</h1>
+        <p id="resultText"></p>
+        <button onclick="startGame(true)">もう一度 (先手)</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const SIZE = 8;
+        const CELL_SIZE = 60;
+        const EMPTY = 0;
+        const BLACK = 1;
+        const WHITE = 2;
+
+        let board = [];
+        let currentPlayer = BLACK;
+        let playerColor = BLACK;
+        let gameOver = false;
+
+        function initBoard() {
+            board = Array(SIZE).fill(null).map(() => Array(SIZE).fill(EMPTY));
+            board[3][3] = WHITE;
+            board[3][4] = BLACK;
+            board[4][3] = BLACK;
+            board[4][4] = WHITE;
+        }
+
+        function drawBoard() {
+            ctx.fillStyle = '#16213e';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    const x = c * CELL_SIZE;
+                    const y = r * CELL_SIZE;
+
+                    ctx.fillStyle = '#0a5c2e';
+                    ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+
+                    ctx.strokeStyle = '#4d9eff';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(x, y, CELL_SIZE, CELL_SIZE);
+
+                    if (board[r][c] !== EMPTY) {
+                        const centerX = x + CELL_SIZE / 2;
+                        const centerY = y + CELL_SIZE / 2;
+                        const radius = CELL_SIZE / 2 - 5;
+
+                        ctx.beginPath();
+                        ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+
+                        if (board[r][c] === BLACK) {
+                            ctx.fillStyle = '#1a1a1a';
+                            ctx.fill();
+                            ctx.strokeStyle = '#333';
+                            ctx.lineWidth = 2;
+                            ctx.stroke();
+                        } else {
+                            ctx.fillStyle = '#f0f0f0';
+                            ctx.fill();
+                            ctx.strokeStyle = '#aaa';
+                            ctx.lineWidth = 2;
+                            ctx.stroke();
+                        }
+                    }
+                }
+            }
+        }
+
+        function getDirections(row, col) {
+            const directions = [
+                [-1, -1], [-1, 0], [-1, 1],
+                [0, -1],          [0, 1],
+                [1, -1],  [1, 0], [1, 1]
+            ];
+
+            const validMoves = [];
+
+            for (const [dr, dc] of directions) {
+                const line = [];
+                let r = row + dr;
+                let c = col + dc;
+                let foundOpponent = false;
+
+                while (r >= 0 && r < SIZE && c >= 0 && c < SIZE) {
+                    if (board[r][c] === EMPTY) break;
+                    if (board[r][c] === (currentPlayer === BLACK ? WHITE : BLACK)) {
+                        foundOpponent = true;
+                        line.push([r, c]);
+                    } else if (board[r][c] === currentPlayer) {
+                        if (foundOpponent) {
+                            validMoves.push(...line);
+                        }
+                        break;
+                    }
+                    r += dr;
+                    c += dc;
+                }
+            }
+
+            return validMoves;
+        }
+
+        function isValidMove(row, col, player) {
+            if (board[row][col] !== EMPTY) return false;
+            const originalPlayer = currentPlayer;
+            currentPlayer = player;
+            const moves = getDirections(row, col);
+            currentPlayer = originalPlayer;
+            return moves.length > 0;
+        }
+
+        function getValidMoves(player) {
+            const moves = [];
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (isValidMove(r, c, player)) {
+                        moves.push([r, c]);
+                    }
+                }
+            }
+            return moves;
+        }
+
+        function placeStone(row, col) {
+            const flips = getDirections(row, col);
+            board[row][col] = currentPlayer;
+
+            for (const [r, c] of flips) {
+                board[r][c] = currentPlayer;
+            }
+        }
+
+        function countStones() {
+            let black = 0, white = 0;
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (board[r][c] === BLACK) black++;
+                    else if (board[r][c] === WHITE) white++;
+                }
+            }
+            return { black, white };
+        }
+
+        function updateUI() {
+            const { black, white } = countStones();
+            document.getElementById('blackCount').textContent = black;
+            document.getElementById('whiteCount').textContent = white;
+            const isPlayerTurn = currentPlayer === playerColor;
+            const playerLabel = playerColor === BLACK ? '黒' : '白';
+            const aiLabel = playerColor === BLACK ? '白' : '黒';
+            document.getElementById('turnIndicator').textContent =
+                isPlayerTurn ? `あなたの番 (${playerLabel})` : `AI思考中...`;
+            drawBoard();
+        }
+
+        function aiMove() {
+            if (gameOver) return;
+
+            const aiColor = playerColor === BLACK ? WHITE : BLACK;
+            const moves = getValidMoves(aiColor);
+            
+            if (moves.length === 0) {
+                const playerMoves = getValidMoves(playerColor);
+                if (playerMoves.length === 0) {
+                    endGame();
+                } else {
+                    currentPlayer = playerColor;
+                    updateUI();
+                }
+                return;
+            }
+
+            let bestMove = null;
+            let maxFlips = -1;
+
+            for (const [r, c] of moves) {
+                const originalPlayer = currentPlayer;
+                currentPlayer = aiColor;
+                const flips = getDirections(r, c);
+                currentPlayer = originalPlayer;
+
+                if (flips.length > maxFlips) {
+                    maxFlips = flips.length;
+                    bestMove = [r, c];
+                }
+            }
+
+            if (bestMove) {
+                placeStone(bestMove[0], bestMove[1]);
+            }
+
+            currentPlayer = playerColor;
+
+            const playerMoves = getValidMoves(playerColor);
+            if (playerMoves.length === 0) {
+                const aiMoves = getValidMoves(aiColor);
+                if (aiMoves.length === 0) {
+                    endGame();
+                } else {
+                    currentPlayer = aiColor;
+                    updateUI();
+                    setTimeout(aiMove, 500);
+                }
+            } else {
+                updateUI();
+            }
+        }
+
+        function endGame() {
+            gameOver = true;
+            const { black, white } = countStones();
+            let result;
+            if (black > white) {
+                result = `黒の勝利！ ${black} - ${white}`;
+            } else if (white > black) {
+                result = `白の勝利！ ${white} - ${black}`;
+            } else {
+                result = `引き分け！ ${black} - ${white}`;
+            }
+            document.getElementById('resultText').textContent = result;
+            document.getElementById('gameOverScreen').style.display = 'block';
+        }
+
+        canvas.addEventListener('click', (e) => {
+            if (gameOver || currentPlayer !== playerColor) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            const col = Math.floor(x / CELL_SIZE);
+            const row = Math.floor(y / CELL_SIZE);
+
+            if (isValidMove(row, col, playerColor)) {
+                placeStone(row, col);
+                currentPlayer = playerColor === BLACK ? WHITE : BLACK;
+                updateUI();
+
+                const aiColor = playerColor === BLACK ? WHITE : BLACK;
+                const playerMoves = getValidMoves(playerColor);
+                const aiMoves = getValidMoves(aiColor);
+
+                if (playerMoves.length === 0 && aiMoves.length === 0) {
+                    endGame();
+                } else if (aiMoves.length > 0) {
+                    setTimeout(aiMove, 300);
+                } else {
+                    currentPlayer = playerColor;
+                    updateUI();
+                }
+            }
+        });
+
+        function startGame(playerFirst) {
+            document.getElementById('startScreen').style.display = 'none';
+            document.getElementById('gameOverScreen').style.display = 'none';
+            initBoard();
+            playerColor = playerFirst ? BLACK : WHITE;
+            currentPlayer = BLACK;
+            gameOver = false;
+            updateUI();
+
+            if (!playerFirst) {
+                document.getElementById('turnIndicator').textContent = 'AI思考中...';
+                setTimeout(() => {
+                    aiMove();
+                }, 300);
+            } else {
+                document.getElementById('turnIndicator').textContent = 'あなたの番 (黒)';
+            }
+        }
+    </script>
+</body>
+</html>
